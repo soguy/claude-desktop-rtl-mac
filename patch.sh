@@ -369,6 +369,13 @@ install_patch() {
         /usr/libexec/PlistBuddy -c "Delete :com.apple.application-identifier" "$ENTITLEMENTS_FILE" 2>/dev/null || true
         /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.team-identifier" "$ENTITLEMENTS_FILE" 2>/dev/null || true
         /usr/libexec/PlistBuddy -c "Delete :keychain-access-groups" "$ENTITLEMENTS_FILE" 2>/dev/null || true
+        # Restricted entitlements (com.apple.developer.*, e.g. associated-domains
+        # since Claude 19) need Anthropic's provisioning profile; under an ad-hoc
+        # signature AMFI kills the app at launch. Drop them and the profile.
+        for key in $(plutil -convert json -o - "$ENTITLEMENTS_FILE" | node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(0,"utf8"))).filter(k=>k.startsWith("com.apple.developer.")).join("\n"))'); do
+            /usr/libexec/PlistBuddy -c "Delete :$key" "$ENTITLEMENTS_FILE" 2>/dev/null || true
+        done
+        rm -f "$PATCHED_APP/Contents/embedded.provisionprofile"
         log "Preserving entitlements from original (incl. virtualization for Cowork)..."
         codesign --force --deep --sign - --entitlements "$ENTITLEMENTS_FILE" "$PATCHED_APP" 2>&1 | while IFS= read -r line; do
             log "$line"
